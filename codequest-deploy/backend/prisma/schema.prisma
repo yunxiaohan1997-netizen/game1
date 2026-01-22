@@ -1,0 +1,230 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SubscriptionTier {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum LessonStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum StepType {
+  CHAT
+  CODE
+  QUIZ
+  CHALLENGE
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+model User {
+  id                String            @id @default(uuid())
+  username          String            @unique
+  email             String            @unique
+  passwordHash      String            @map("password_hash")
+  avatarUrl         String?           @map("avatar_url")
+  subscriptionTier  SubscriptionTier  @default(FREE) @map("subscription_tier")
+  emailVerified     Boolean           @default(false) @map("email_verified")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+  
+  profile           UserProfile?
+  progress          UserProgress[]
+  submissions       UserSubmission[]
+  projects          Project[]
+  achievements      UserAchievement[]
+  chatHistory       ChatHistory[]
+  
+  @@map("users")
+}
+
+model UserProfile {
+  id              String    @id @default(uuid())
+  userId          String    @unique @map("user_id")
+  displayName     String    @map("display_name")
+  bio             String?
+  totalXp         Int       @default(0) @map("total_xp")
+  currentLevel    Int       @default(1) @map("current_level")
+  streakDays      Int       @default(0) @map("streak_days")
+  lastActiveDate  DateTime? @map("last_active_date")
+  preferences     Json?
+  
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("user_profiles")
+}
+
+model Course {
+  id                String      @id @default(uuid())
+  title             String
+  description       String
+  slug              String      @unique
+  difficulty        Difficulty
+  estimatedMinutes  Int         @map("estimated_minutes")
+  orderIndex        Int         @map("order_index")
+  isPublished       Boolean     @default(false) @map("is_published")
+  thumbnailUrl      String?     @map("thumbnail_url")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+  
+  lessons           Lesson[]
+  
+  @@map("courses")
+}
+
+model Lesson {
+  id                String      @id @default(uuid())
+  courseId          String      @map("course_id")
+  title             String
+  description       String
+  content           Json
+  orderIndex        Int         @map("order_index")
+  xpReward          Int         @map("xp_reward")
+  prerequisites     Json?
+  estimatedMinutes  Int         @map("estimated_minutes")
+  
+  course            Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  steps             Step[]
+  progress          UserProgress[]
+  projects          Project[]
+  chatHistory       ChatHistory[]
+  
+  @@map("lessons")
+}
+
+model Step {
+  id                String          @id @default(uuid())
+  lessonId          String          @map("lesson_id")
+  type              StepType
+  orderIndex        Int             @map("order_index")
+  content           Json
+  validationRules   Json?           @map("validation_rules")
+  hints             Json?
+  
+  lesson            Lesson          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  submissions       UserSubmission[]
+  chatHistory       ChatHistory[]
+  
+  @@map("steps")
+}
+
+model UserProgress {
+  id                    String        @id @default(uuid())
+  userId                String        @map("user_id")
+  lessonId              String        @map("lesson_id")
+  status                LessonStatus  @default(NOT_STARTED)
+  currentStepIndex      Int           @default(0) @map("current_step_index")
+  completionPercentage  Float         @default(0) @map("completion_percentage")
+  startedAt             DateTime      @default(now()) @map("started_at")
+  completedAt           DateTime?     @map("completed_at")
+  timeSpentMinutes      Int           @default(0) @map("time_spent_minutes")
+  
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson                Lesson        @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, lessonId])
+  @@map("user_progress")
+}
+
+model UserSubmission {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  stepId          String    @map("step_id")
+  content         Json
+  aiFeedback      Json?     @map("ai_feedback")
+  score           Float?
+  isCorrect       Boolean   @map("is_correct")
+  submittedAt     DateTime  @default(now()) @map("submitted_at")
+  
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  step            Step      @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  
+  @@map("user_submissions")
+}
+
+model Project {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  lessonId        String?   @map("lesson_id")
+  title           String
+  description     String
+  code            String
+  previewUrl      String?   @map("preview_url")
+  shareToken      String    @unique @map("share_token")
+  isPublic        Boolean   @default(false) @map("is_public")
+  likesCount      Int       @default(0) @map("likes_count")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson          Lesson?   @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  
+  @@map("projects")
+}
+
+model Achievement {
+  id              String              @id @default(uuid())
+  name            String
+  description     String
+  icon            String
+  criteria        Json
+  xpReward        Int                 @map("xp_reward")
+  
+  userAchievements UserAchievement[]
+  
+  @@map("achievements")
+}
+
+model UserAchievement {
+  id              String      @id @default(uuid())
+  userId          String      @map("user_id")
+  achievementId   String      @map("achievement_id")
+  unlockedAt      DateTime    @default(now()) @map("unlocked_at")
+  
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement     Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, achievementId])
+  @@map("user_achievements")
+}
+
+model ChatHistory {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  lessonId        String?   @map("lesson_id")
+  stepId          String?   @map("step_id")
+  role            ChatRole
+  content         String
+  metadata        Json?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson          Lesson?   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  step            Step?     @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  
+  @@index([userId, lessonId, stepId])
+  @@map("chat_history")
+}
